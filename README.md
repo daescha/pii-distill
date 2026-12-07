@@ -52,6 +52,7 @@ Recall/precision. Enron holdout scores agreement with GLiNER labels.
 | wiki | .653/.495 | .796/.497 | .738/.263 | .625/.711 | .667/.703 | .588/.663 | .327/.434 |
 | en-dist | .819/.425 | .904/.638 | .776/.417 | .928/.879 | .783/.932 | .707/.791 | .440/.613 |
 | en-gold | .802/.410 | .912/.645 | .767/.411 | .934/.928 | .776/.959 | .709/.787 | .445/.618 |
+| en-gold-novec (6 MB, `configs/novec.cfg`) | .837/.383 | .912/.613 | .762/.304 | .905/.873 | .716/.941 | .663/.752 | .483/.574 |
 
 The OpenPII eval comes from the validation split, so it does not overlap the training texts.
 
