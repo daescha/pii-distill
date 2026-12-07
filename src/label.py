@@ -16,9 +16,10 @@ start, end = int(sys.argv[5]), int(sys.argv[6])
 CHUNK = 320
 os.makedirs(out, exist_ok=True)
 torch.set_num_threads(os.cpu_count())
-LABELS = {"person": "PERSON", "location": "LOC", "organization": "ORG"}
 OURS = {"PERSON", "PER", "LOC", "GPE", "FAC", "ORG"}
 nlp = spacy.load(base, exclude=["parser", "lemmatizer"])
+per = "PER" if "ner" in nlp.pipe_names and "PER" in nlp.get_pipe("ner").labels else "PERSON"
+LABELS = {"person": per, "location": "LOC", "organization": "ORG"}
 gl = GLiNER.from_pretrained("urchade/gliner_multi-v2.1")
 
 
