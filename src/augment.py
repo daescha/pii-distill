@@ -1,4 +1,4 @@
-# Puts labelled entity strings into structured layouts (forms, CSV, caps, letters): augment.py CHUNKDIR OUT.spacy N
+# Puts labelled entity strings into structured layouts plus entity-free lines: augment.py CHUNKDIR OUT.spacy N
 import glob
 import random
 import sys
@@ -21,6 +21,10 @@ KEYS = {
     "LOC": ["City", "Address", "Location", "Country", "Branch", "Place of Birth", "Region", "Office"],
     "ORG": ["Company", "Employer", "Bank", "Issuer", "Organization", "Institution", "Vendor", "Counterparty", "Insurer"],
 }
+WORDS = ("Total Net Gross Annual Monthly Account Policy Service Customer Loan Property Payment Risk Equity Asset Liability Summary "
+         "Report Agreement Party Company Corporation Provider Holder Insured Borrower Lender Support Ticket Request Balance "
+         "Statement Priority Status Category Product Plan Fund Strategy Overview Terms Conditions Notice Section Schedule "
+         "Confidential Information Fee Rate Income Expenses Tax Claim Review Details Contract Invoice Order Shipment").split()
 FILL = ["2021-03-04", "USD 12,500.00", "ACC-889102", "approved", "N/A", "+1 555 0102", "Q3", "1,250", "pending", "EUR"]
 
 
@@ -32,11 +36,11 @@ def pick(label):
 def kv():
     parts = []
     for _ in range(rng.randint(2, 6)):
-        if rng.random() < 0.75:
+        if rng.random() < 0.5:
             lab = rng.choice(list(KEYS))
             parts.append((f"{rng.choice(KEYS[lab])}: ", (pick(lab), lab)))
         else:
-            parts.append((f"{rng.choice(['Date', 'Amount', 'Reference', 'Status', 'Phone'])}: {rng.choice(FILL)}", None))
+            parts.append((f"{phrase()}: {rng.choice([rng.choice(FILL), phrase()])}", None))
     return parts, "\n"
 
 
@@ -59,6 +63,18 @@ def letter():
             (" will contact you.\n\nSincerely,\n", (pick("PERSON"), "PERSON")), ("\n", (o, "ORG"))], ""
 
 
+def phrase():
+    return " ".join(rng.sample(WORDS, rng.randint(1, 3)))
+
+
+def negative():
+    lines = []
+    for _ in range(rng.randint(2, 6)):
+        k, v = phrase(), rng.choice([phrase(), phrase().upper(), rng.choice(FILL), "The " + phrase().lower()])
+        lines.append((rng.choice([f"{k}: {v}", f"**{k}**", f"- {k}: {v}", f"{k.upper()}", f"The {k} {v.lower()}."]), None))
+    return lines, "\n"
+
+
 def heading():
     lab = rng.choice(list(KEYS))
     return [(rng.choice(["Report: ", "Re: ", "Subject: ", "**", "Summary - ", ""]), (pick(lab), lab)),
@@ -67,7 +83,7 @@ def heading():
 
 db = DocBin()
 for _ in range(n):
-    parts, sep = rng.choice([kv, kv, csv, letter, heading])()
+    parts, sep = rng.choice([kv, kv, csv, letter, heading, negative, negative])()
     text, spans = "", []
     for pre, ent in parts:
         text += pre
@@ -76,7 +92,7 @@ for _ in range(n):
             text += ent[0]
         text += sep
     doc = nlp.make_doc(text)
-    ss = [doc.char_span(s, e, lab, alignment_mode="expand") for s, e, lab in spans]
+    ss = [doc.char_span(s, e, lab) for s, e, lab in spans]
     doc.ents = spacy.util.filter_spans([s for s in ss if s is not None])
     db.add(doc)
 db.to_disk(out)
