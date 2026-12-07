@@ -1,11 +1,11 @@
-# Filters OpenPII train JSONL on stdin to en/de/es with gold PERSON/LOC spans: openpii.py OUTDIR N_PER_LANG
+# Filters OpenPII train JSONL on stdin to LANGs with gold PERSON/LOC spans: openpii.py OUTDIR N_PER_LANG [LANG...]
 import json
 import re
 import sys
 
 out, n = sys.argv[1], int(sys.argv[2])
 MAP = {"GIVENNAME": "PERSON", "SURNAME": "PERSON", "CITY": "LOC", "STREET": "LOC", "BUILDINGNUM": "LOC", "ZIPCODE": "LOC"}
-files = {lang: open(f"{out}/{lang}-openpii.jsonl", "w") for lang in ("en", "de", "es")}
+files = {lang: open(f"{out}/{lang}-openpii.jsonl", "w") for lang in sys.argv[3:] or ("en", "de", "es")}
 count = dict.fromkeys(files, 0)
 for line in sys.stdin:
     r = json.loads(line)

@@ -12,7 +12,7 @@ import pyarrow.parquet as pq
 raw, eval_path, out, n = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 rng = random.Random(0)
 evals = {json.loads(l)["text"] for l in gzip.open(eval_path, "rt")}
-LANG = {"English": "en", "German": "de", "Spanish": "es"}
+LANG = {"English": "en", "German": "de", "Spanish": "es", "French": "fr", "France": "fr", "Italian": "it", "Dutch": "nl", "Swedish": "sv"}
 
 
 def units(text, limit=1000):

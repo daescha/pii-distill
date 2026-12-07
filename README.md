@@ -69,7 +69,7 @@ Build the inputs, then label and train one language at a time:
 
 ```sh
 uv run python src/corpus_pii.py data/raw ../presidio-go/testdata/eval_gretel.jsonl.gz data 12000
-uv run python src/openpii.py data 6000
+uv run python src/openpii.py data 6000 < ../datasets/openpii/train.jsonl
 uv run python src/prose.py de ../datasets data 5000 600
 uv run python src/prose.py es ../datasets data 5000 600
 ./lang-run.sh de > run-de.log 2>&1
@@ -81,6 +81,21 @@ German prose is GermEval 2014 with gold spans; Spanish prose is Wikipedia with G
 `lang-run.sh` trains `training/<lang>-{synth,prose}` and their `-novec` variants, then writes `agree-<lang>-{gliner,gold}.log`.
 `SMOKE=1 ./lang-run.sh de` runs every step on 40 texts.
 Spanish fine-tunes `xx_ent_wiki_sm` because the `es_core_news` models are GPL-3.0.
+
+French, Italian, Dutch and Swedish follow the Spanish recipe; their Gretel train files go in `data/raw-eu`:
+
+```sh
+for n in Dutch France Italian Swedish; do hf download gretelai/synthetic_pii_finance_multilingual data/${n}_train-00000-of-00001.parquet --repo-type dataset --local-dir ../datasets/gretel-train; mkdir -p data/raw-eu; cp ../datasets/gretel-train/data/${n}_train-*.parquet data/raw-eu/gretel-${n}_train.parquet; done
+for l in fr it nl sv; do hf download wikimedia/wikipedia --repo-type dataset --include "20231101.$l/train-00000-*" --local-dir ../datasets/wiki-$l; done
+hf download eriktks/conll2002 --repo-type dataset --revision refs/convert/parquet --include 'nl/*' --local-dir ../datasets/conll2002
+uv run python src/corpus_pii.py data/raw-eu ../presidio-go/testdata/eval_gretel.jsonl.gz data 12000
+uv run python src/corpus_pii.py data/raw ../presidio-go/testdata/eval_gretel.jsonl.gz data 12000
+uv run python src/openpii.py data 6000 fr it nl sv < ../datasets/openpii/train.jsonl
+for l in fr it nl sv; do uv run python src/prose.py $l ../datasets data 5000 600; ./lang-run.sh $l > run-$l.log 2>&1; done
+```
+
+The second `corpus_pii.py` run restores the Enron files that the first one empties.
+OpenPII has no Swedish texts, and only Dutch has a CoNLL-2002 gold holdout; the others hold out Wikipedia paragraphs.
 
 Export and score each language under `models/<set>/<lang>`:
 

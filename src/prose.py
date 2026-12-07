@@ -13,6 +13,7 @@ TAGS = {
            "B-ORGpart", "I-ORGpart", "B-OTH", "I-OTH", "B-OTHderiv", "I-OTHderiv", "B-OTHpart", "I-OTHpart", "B-PER", "I-PER",
            "B-PERderiv", "I-PERderiv", "B-PERpart", "I-PERpart"],
     "es": ["O", "B-PER", "I-PER", "B-ORG", "I-ORG", "B-LOC", "I-LOC", "B-MISC", "I-MISC"],
+    "nl": ["O", "B-PER", "I-PER", "B-ORG", "I-ORG", "B-LOC", "I-LOC", "B-MISC", "I-MISC"],
 }
 KEEP = {"PER": "PERSON", "LOC": "LOC", "ORG": "ORG"}
 
@@ -49,7 +50,12 @@ if lang == "de":
     write("prose", rng.sample(train, n), "germeval14")
     write("hold", rng.sample(list(bio(parquet("germeval14/germeval_14/test/*.parquet"))), hold), "germeval14")
 else:
-    wiki = pq.read_table(glob.glob(f"{ds}/wiki-es/*/*.parquet")[0], columns=["text"]).column("text").to_pylist()
+    wiki = pq.read_table(glob.glob(f"{ds}/wiki-{lang}/*/*.parquet")[0], columns=["text"]).column("text").to_pylist()
     paras = [p.strip() for t in rng.sample(wiki, n * 3) for p in t.split("\n\n")[:3] if 200 <= len(p.strip()) <= 1000]
-    write("prose", ({"lang": lang, "text": p, "gold": []} for p in rng.sample(paras, n)), "wikipedia")
-    write("hold", rng.sample(list(bio(parquet("conll2002/es/test/*.parquet"))), hold), "conll2002")
+    conll = lang in TAGS
+    picked = rng.sample(paras, n if conll else n + hold)
+    write("prose", ({"lang": lang, "text": p, "gold": []} for p in picked[:n]), "wikipedia")
+    if conll:
+        write("hold", rng.sample(list(bio(parquet(f"conll2002/{lang}/test/*.parquet"))), hold), "conll2002")
+    else:
+        write("hold", ({"lang": lang, "text": p, "gold": []} for p in picked[n:]), "wikipedia")

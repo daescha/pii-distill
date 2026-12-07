@@ -1,11 +1,11 @@
 #!/bin/sh
-# Labels, merges gold and trains the synthetic and prose variants for one language: lang-run.sh de|es
+# Labels, merges gold and trains the synthetic and prose variants for one language: lang-run.sh de|es|fr|it|nl|sv
 set -e
 cd "$(dirname "$0")"
 L=$1
 command -v ~/.local/bin/uv || curl -LsSf https://astral.sh/uv/install.sh | sh
 UV=~/.local/bin/uv; export PATH=$HOME/.local/bin:$PATH
-case $L in de) BASE=de_core_news_lg; TOK=de_core_news_lg; FTL=de;; es) BASE=xx_ent_wiki_sm; TOK=data/blank-es; FTL=xx;; esac
+case $L in de) BASE=de_core_news_lg; TOK=de_core_news_lg; FTL=de;; *) BASE=xx_ent_wiki_sm; TOK=data/blank-$L; FTL=xx;; esac
 $UV sync -v
 $UV run python -m spacy download $BASE
 $UV run python -c "import spacy; spacy.blank('$L').to_disk('data/blank-$L')"
@@ -39,5 +39,5 @@ done; wait
 for m in synth prose synth-novec prose-novec; do [ -d training/$L-$m/model-best ] || { echo "training $L-$m failed"; exit 1; }; done
 M="$BASE training/$L-synth/model-best training/$L-prose/model-best training/$L-synth-novec/model-best training/$L-prose-novec/model-best"
 $UV run python src/agree.py $M $D-hold-chunks > agree-$L-gliner.log 2>&1
-$UV run python src/agree.py $M $D-holdgold > agree-$L-gold.log 2>&1
+if grep -q '"gold": \[\[' data/$L-hold.jsonl; then $UV run python src/agree.py $M $D-holdgold > agree-$L-gold.log 2>&1; fi
 echo pipeline done
