@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 L=$1
 command -v ~/.local/bin/uv || curl -LsSf https://astral.sh/uv/install.sh | sh
 UV=~/.local/bin/uv; export PATH=$HOME/.local/bin:$PATH
-case $L in de) BASE=de_core_news_lg; TOK=de_core_news_lg;; es) BASE=xx_ent_wiki_sm; TOK=data/blank-es;; esac
+case $L in de) BASE=de_core_news_lg; TOK=de_core_news_lg; FTL=de;; es) BASE=xx_ent_wiki_sm; TOK=data/blank-es; FTL=xx;; esac
 $UV sync -v
 $UV run python -m spacy download $BASE
 $UV run python -c "import spacy; spacy.blank('$L').to_disk('data/blank-$L')"
@@ -31,11 +31,12 @@ done
 for f in $P/*.spacy; do ln -sf ../$(basename $P)/$(basename $f) $D-prose-all/b-$(basename $f); done
 for v in synth prose; do $UV run python src/split.py $D-$v-all $D-$v/train.spacy $D-dev.spacy $DEV; done
 for v in synth prose; do
-  $UV run python -m spacy train configs/finetune.cfg --nlp.lang $L --paths.base $BASE --paths.train $D-$v --paths.dev $D-dev.spacy --training.max_steps $FT --training.eval_frequency $EV --output training/$L-$v -VV > train-$L-$v.log 2>&1 &
+  $UV run python -m spacy train configs/finetune.cfg --nlp.lang $FTL --paths.base $BASE --paths.train $D-$v --paths.dev $D-dev.spacy --training.max_steps $FT --training.eval_frequency $EV --output training/$L-$v -VV > train-$L-$v.log 2>&1 &
 done; wait
 for v in synth prose; do
   $UV run python -m spacy train configs/novec.cfg --nlp.lang $L --paths.base $TOK --paths.train $D-$v --paths.dev $D-dev.spacy --training.max_steps $NV --training.eval_frequency $EV --output training/$L-$v-novec -VV > train-$L-$v-novec.log 2>&1 &
 done; wait
+for m in synth prose synth-novec prose-novec; do [ -d training/$L-$m/model-best ] || { echo "training $L-$m failed"; exit 1; }; done
 M="$BASE training/$L-synth/model-best training/$L-prose/model-best training/$L-synth-novec/model-best training/$L-prose-novec/model-best"
 $UV run python src/agree.py $M $D-hold-chunks > agree-$L-gliner.log 2>&1
 $UV run python src/agree.py $M $D-holdgold > agree-$L-gold.log 2>&1
