@@ -14,18 +14,25 @@ import (
 
 const presidio = "../../presidio-go"
 
-// TestPerLanguage scores PERSON/LOCATION/ORGANIZATION per language with the exports under $MODELS/<lang>.
+// TestPerLanguage scores PERSON/LOCATION/ORGANIZATION per language on $EVAL with the exports under $MODELS/<lang>.
 func TestPerLanguage(t *testing.T) {
 	root := os.Getenv("MODELS")
 	registry, err := os.ReadFile(filepath.Join(presidio, "testdata/registry/precision.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	docs, err := eval.Load(filepath.Join(presidio, "testdata/eval_gretel.jsonl.gz"))
+	set := os.Getenv("EVAL")
+	if set == "" {
+		set = filepath.Join(presidio, "testdata/eval_gretel.jsonl.gz")
+	}
+	docs, err := eval.Load(set)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, lang := range []string{"en", "de", "es"} {
+		if _, err := os.Stat(filepath.Join(root, lang)); err != nil {
+			continue
+		}
 		r, err := hashner.New(map[string]string{lang: filepath.Join(root, lang)})
 		if err != nil {
 			t.Fatal(err)
