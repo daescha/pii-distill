@@ -1,6 +1,7 @@
 # GLiNER PERSON/LOC/ORG plus base-model labels, one DocBin per chunk: label.py IN.jsonl BASE OUTDIR THR START END
 import json
 import os
+import re
 import sys
 import time
 
@@ -19,6 +20,22 @@ LABELS = {"person": "PERSON", "location": "LOC", "organization": "ORG"}
 OURS = {"PERSON", "PER", "LOC", "GPE", "FAC", "ORG"}
 nlp = spacy.load(base, exclude=["parser", "lemmatizer"])
 gl = GLiNER.from_pretrained("urchade/gliner_multi-v2.1")
+
+
+def windows(text, words=200):
+    marks = [m.start() for m in re.finditer(r"\S+", text)][::words] + [len(text)]
+    return [(marks[i], text[marks[i] : marks[i + 1]]) for i in range(len(marks) - 1)] or [(0, text)]
+
+
+def gliner(batch):
+    wins = [(i, off, w) for i, t in enumerate(batch) for off, w in windows(t)]
+    preds = gl.inference([w for _, _, w in wins], list(LABELS), threshold=thr, batch_size=32)
+    out = [[] for _ in batch]
+    for (i, off, _), ents in zip(wins, preds):
+        out[i] += [dict(e, start=e["start"] + off, end=e["end"] + off) for e in ents]
+    return out
+
+
 texts = [json.loads(l)["text"] for l in open(src)][:end]
 t0 = time.time()
 for c in range(start, len(texts), CHUNK):
@@ -27,7 +44,7 @@ for c in range(start, len(texts), CHUNK):
         continue
     db = DocBin(store_user_data=False)
     batch = texts[c : c + CHUNK]
-    preds = gl.inference(batch, list(LABELS), threshold=thr, batch_size=32)
+    preds = gliner(batch)
     for doc, ents in zip(nlp.pipe(batch), preds):
         spans = [doc.char_span(e["start"], e["end"], LABELS[e["label"]], alignment_mode="expand") for e in ents]
         spans = [s for s in spans if s is not None]
