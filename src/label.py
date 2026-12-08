@@ -21,10 +21,14 @@ nlp = spacy.load(base, exclude=["parser", "lemmatizer"])
 per = "PER" if "ner" in nlp.pipe_names and "PER" in nlp.get_pipe("ner").labels else "PERSON"
 LABELS = {"person": per, "location": "LOC", "organization": "ORG"}
 gl = GLiNER.from_pretrained("urchade/gliner_multi-v2.1")
+ZH = nlp.lang == "zh"
+if ZH:  # GLiNER splits words on whitespace; Chinese words come from the pipeline's jieba tokenizer instead
+    gl.data_processor.words_splitter = lambda t: ((w.text, w.idx, w.idx + len(w)) for w in nlp.make_doc(t) if not w.is_space)
 
 
 def windows(text, words=200):
-    marks = [m.start() for m in re.finditer(r"\S+", text)][::words] + [len(text)]
+    starts = [w.idx for w in nlp.make_doc(text) if not w.is_space] if ZH else [m.start() for m in re.finditer(r"\S+", text)]
+    marks = starts[::words] + [len(text)]
     return [(marks[i], text[marks[i] : marks[i + 1]]) for i in range(len(marks) - 1)] or [(0, text)]
 
 
