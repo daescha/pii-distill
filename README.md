@@ -119,8 +119,82 @@ Recall/precision.
 | es-prose ([hashner-es-pii](https://huggingface.co/daescha/hashner-es-pii)) | .751/.537 | .827/.493 | .668/.419 | .912/.936 | .930/.973 |
 | es-prose-novec | .798/.506 | .846/.507 | .664/.444 | .926/.927 | .909/.973 |
 
+## Reproduce (pt, pl, fi, tr, ru, zh)
+
+These languages have no Gretel train data, so `lang-run.sh` trains only the prose variants on Wikipedia with GLiNER labels.
+Portuguese, Polish and Finnish also get OpenPII gold; OpenPII has no Turkish or Russian texts.
+
+```sh
+for l in pt pl fi tr ru zh; do hf download wikimedia/wikipedia --repo-type dataset --include "20231101.$l/train-00000-*" --local-dir ../datasets/wiki-$l; done
+uv run python src/openpii.py data 4000 pt pl fi zh < ../datasets/openpii/train.jsonl
+for l in pt pl fi tr ru zh; do uv run python src/prose.py $l ../datasets data 5000 600; ./lang-run.sh $l > run-$l.log 2>&1; done
+```
+
+Chinese trains only `zh-prose-novec` on a blank pipeline with the jieba segmenter, because no CNN Chinese base model uses jieba.
+Its export ships the jieba dictionary as `jieba.txt`.
+Chinese Wikipedia paragraphs are kept from 100 characters, the other languages from 200.
+
+Score with `score.sh` as above; `EVAL` overrides the eval file and needs an absolute path:
+
+```sh
+evalgo/score.sh models/new-prose openpii
+EVAL=$PWD/data/eval_openpii_zh.jsonl.gz evalgo/score.sh models/zh
+```
+
+`data/eval_openpii_zh.jsonl.gz` is the presidio-go OpenPII eval plus 300 Chinese texts from the OpenPII validation split.
+
+## Results (fr, it, nl, sv, pt, pl, fi, zh, hashner export)
+
+Recall/precision. "—" marks an entity the eval set does not cover for that language.
+Gretel covers fr, it, nl and sv; OpenPII has no ORG spans.
+
+| Model | Gretel PER | Gretel LOC | Gretel ORG | OpenPII PER | OpenPII LOC |
+|---|---|---|---|---|---|
+| fr: xx_ent_wiki_sm | .723/.263 | .608/.273 | .439/.164 | .722/.607 | .428/.534 |
+| fr: fr_core_news_lg | .741/.349 | .665/.219 | .619/.207 | .732/.760 | .475/.477 |
+| fr-prose ([hashner-fr-pii](https://huggingface.co/daescha/hashner-fr-pii)) | .746/.566 | .894/.673 | .636/.492 | .839/.919 | .654/.921 |
+| fr-prose-novec | .785/.483 | .922/.604 | .731/.406 | .900/.857 | .672/.877 |
+| it: xx_ent_wiki_sm | .701/.242 | .667/.206 | .307/.152 | .581/.595 | .454/.534 |
+| it-synth ([hashner-it-pii](https://huggingface.co/daescha/hashner-it-pii)) | .808/.464 | .922/.714 | .711/.433 | .849/.815 | .740/.949 |
+| it-synth-novec | .808/.435 | .909/.699 | .774/.385 | .826/.747 | .702/.848 |
+| it-prose | .767/.531 | .909/.731 | .672/.438 | .815/.837 | .683/.943 |
+| it-prose-novec | .881/.416 | .901/.696 | .742/.393 | .913/.727 | .700/.898 |
+| nl: xx_ent_wiki_sm | .644/.315 | .528/.133 | .481/.229 | .707/.711 | .385/.495 |
+| nl-synth ([hashner-nl-pii](https://huggingface.co/daescha/hashner-nl-pii)) | .748/.555 | .851/.548 | .688/.505 | .876/.862 | .834/.943 |
+| nl-synth-novec | .705/.503 | .821/.509 | .670/.449 | .837/.829 | .794/.898 |
+| nl-prose | .741/.517 | .826/.529 | .640/.507 | .870/.859 | .825/.931 |
+| nl-prose-novec | .743/.419 | .815/.518 | .668/.413 | .853/.796 | .768/.883 |
+| sv: xx_ent_wiki_sm | .639/.211 | .565/.161 | .512/.221 | .692/.425 | .252/.452 |
+| sv-synth | .664/.512 | .860/.702 | .763/.393 | .559/.860 | .554/.963 |
+| sv-synth-novec | .674/.435 | .884/.623 | .732/.459 | .490/.686 | .641/.905 |
+| sv-prose ([hashner-sv-pii](https://huggingface.co/daescha/hashner-sv-pii)) | .713/.524 | .879/.658 | .715/.456 | .681/.844 | .616/.953 |
+| sv-prose-novec | .703/.459 | .923/.600 | .711/.401 | .608/.756 | .663/.873 |
+| pt: xx_ent_wiki_sm | — | — | — | .744/.632 | .462/.564 |
+| pt-prose ([hashner-pt-pii](https://huggingface.co/daescha/hashner-pt-pii)) | — | — | — | .898/.974 | .969/.953 |
+| pt-prose-novec | — | — | — | .925/.935 | .974/.962 |
+| pl: xx_ent_wiki_sm | — | — | — | .653/.605 | .427/.490 |
+| pl-prose ([hashner-pl-pii](https://huggingface.co/daescha/hashner-pl-pii)) | — | — | — | .924/.961 | .955/.972 |
+| pl-prose-novec | — | — | — | .911/.960 | .946/.942 |
+| fi: xx_ent_wiki_sm | — | — | — | .668/.377 | .230/.398 |
+| fi-prose ([hashner-fi-pii](https://huggingface.co/daescha/hashner-fi-pii)) | — | — | — | .932/.941 | .955/.937 |
+| fi-prose-novec | — | — | — | .887/.896 | .946/.868 |
+| zh: xx_ent_wiki_sm | — | — | — | .090/.400 | .024/.106 |
+| zh-prose-novec ([hashner-zh-pii](https://huggingface.co/daescha/hashner-zh-pii)) | — | — | — | .857/.962 | .949/.935 |
+
+Neither eval set has Turkish or Russian texts.
+For those, `agree-<lang>-gliner.log` scores agreement with GLiNER labels on 600 held-out Wikipedia paragraphs (spaCy, before export):
+
+| Model | PER | LOC | ORG |
+|---|---|---|---|
+| tr: xx_ent_wiki_sm | .597/.230 | .336/.317 | .183/.489 |
+| tr-prose ([hashner-tr-pii](https://huggingface.co/daescha/hashner-tr-pii)) | .617/.744 | .688/.668 | .542/.624 |
+| tr-prose-novec | .602/.619 | .612/.643 | .503/.552 |
+| ru: xx_ent_wiki_sm | .683/.599 | .756/.576 | .211/.596 |
+| ru-prose ([hashner-ru-pii](https://huggingface.co/daescha/hashner-ru-pii)) | .696/.693 | .727/.736 | .419/.621 |
+| ru-prose-novec | .617/.709 | .676/.705 | .374/.454 |
+
 ## Attribution
 
 OpenPII 1.5M by Ai4Privacy / Ai Suisse SA, CC-BY-4.0, https://huggingface.co/datasets/ai4privacy/pii-masking-openpii-1.5m
 GermEval 2014 NER by Benikova et al., CC-BY-4.0, https://sites.google.com/site/germeval2014ner/
-Spanish Wikipedia, CC-BY-SA-4.0, https://huggingface.co/datasets/wikimedia/wikipedia
+Spanish, French, Italian, Dutch, Swedish, Portuguese, Polish, Finnish, Turkish, Russian and Chinese Wikipedia, CC-BY-SA-4.0, https://huggingface.co/datasets/wikimedia/wikipedia
