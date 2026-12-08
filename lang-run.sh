@@ -5,10 +5,10 @@ cd "$(dirname "$0")"
 L=$1
 command -v ~/.local/bin/uv || curl -LsSf https://astral.sh/uv/install.sh | sh
 UV=~/.local/bin/uv; export PATH=$HOME/.local/bin:$PATH
-case $L in de) BASE=de_core_news_lg; TOK=de_core_news_lg; FTL=de;; *) BASE=xx_ent_wiki_sm; TOK=data/blank-$L; FTL=xx;; esac
+case $L in de) BASE=de_core_news_lg; TOK=de_core_news_lg; FTL=de;; zh) BASE=data/blank-zh; TOK=$BASE; FTL=; ZHTOK="--nlp.tokenizer.@tokenizers spacy.zh.ChineseTokenizer --nlp.tokenizer.segmenter jieba";; *) BASE=xx_ent_wiki_sm; TOK=data/blank-$L; FTL=xx;; esac
 $UV sync -v
-$UV run python -m spacy download $BASE
-$UV run python -c "import spacy; spacy.blank('$L').to_disk('data/blank-$L')"
+[ -z "$FTL" ] || $UV run python -m spacy download $BASE
+$UV run python -c "import spacy; spacy.blank('$L', config={'nlp': {'tokenizer': {'segmenter': 'jieba'}}} if '$L' == 'zh' else {}).to_disk('data/blank-$L')"
 D=data/$L
 V="synth prose"; [ -s data/$L-gretel.jsonl ] || V=prose
 touch data/$L-gretel.jsonl data/$L-openpii.jsonl
@@ -19,7 +19,7 @@ for s in gretel:0:$1 prose:0:$2 openpii:0:$3 hold:0:$4; do
   set -- $(echo $s | tr : ' ')
   $UV run python src/label.py data/$L-$1.jsonl $BASE $D-$1-chunks 0.5 $2 $3
 done
-PER=$($UV run python -c "import spacy; n=spacy.load('$BASE'); print('PER' if 'PER' in n.get_pipe('ner').labels else 'PERSON')")
+PER=$($UV run python -c "import spacy; n=spacy.load('$BASE'); print('PER' if 'ner' in n.pipe_names and 'PER' in n.get_pipe('ner').labels else 'PERSON')")
 $UV run python src/gold.py data/$L-openpii.jsonl $D-openpii-chunks $D-openpii-gold.spacy PERSON,LOC $PER
 mkdir -p $D-holdgold
 $UV run python src/gold.py data/$L-hold.jsonl $D-hold-chunks $D-holdgold/gold.spacy PERSON,LOC,ORG $PER
@@ -32,14 +32,14 @@ for v in $V; do
 done
 for f in $P/*.spacy; do ln -sf ../$(basename $P)/$(basename $f) $D-prose-all/b-$(basename $f); done
 for v in $V; do $UV run python src/split.py $D-$v-all $D-$v/train.spacy $D-dev.spacy $DEV; done
-for v in $V; do
+for v in ${FTL:+$V}; do
   $UV run python -m spacy train configs/finetune.cfg --nlp.lang $FTL --paths.base $BASE --paths.train $D-$v --paths.dev $D-dev.spacy --training.max_steps $FT --training.eval_frequency $EV --output training/$L-$v -VV > train-$L-$v.log 2>&1 &
 done; wait
 for v in $V; do
-  $UV run python -m spacy train configs/novec.cfg --nlp.lang $L --paths.base $TOK --paths.train $D-$v --paths.dev $D-dev.spacy --training.max_steps $NV --training.eval_frequency $EV --output training/$L-$v-novec -VV > train-$L-$v-novec.log 2>&1 &
+  $UV run python -m spacy train configs/novec.cfg --nlp.lang $L $ZHTOK --paths.base $TOK --paths.train $D-$v --paths.dev $D-dev.spacy --training.max_steps $NV --training.eval_frequency $EV --output training/$L-$v-novec -VV > train-$L-$v-novec.log 2>&1 &
 done; wait
-M=$BASE
-for m in $V $(for v in $V; do echo $v-novec; done); do
+M=${FTL:+$BASE}
+for m in ${FTL:+$V} $(for v in $V; do echo $v-novec; done); do
   [ -d training/$L-$m/model-best ] || { echo "training $L-$m failed"; exit 1; }; M="$M training/$L-$m/model-best"
 done
 $UV run python src/agree.py $M $D-hold-chunks > agree-$L-gliner.log 2>&1
