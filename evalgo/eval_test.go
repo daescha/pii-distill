@@ -29,7 +29,7 @@ func TestPerLanguage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, lang := range []string{"en", "de", "es"} {
+	for _, lang := range []string{"en", "de", "es", "fr", "it", "nl", "sv"} {
 		if _, err := os.Stat(filepath.Join(root, lang)); err != nil {
 			continue
 		}
