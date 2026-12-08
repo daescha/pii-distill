@@ -10,7 +10,9 @@ $UV sync -v
 $UV run python -m spacy download $BASE
 $UV run python -c "import spacy; spacy.blank('$L').to_disk('data/blank-$L')"
 D=data/$L
-N="7000 5000 4000 600"; FT=4000; NV=20000; DEV=500; EV=500
+V="synth prose"; [ -s data/$L-gretel.jsonl ] || V=prose
+touch data/$L-gretel.jsonl data/$L-openpii.jsonl
+N="7000 ${PROSE_N:-5000} 4000 600"; FT=4000; NV=20000; DEV=500; EV=500
 [ -z "$SMOKE" ] || { N="40 40 40 40"; FT=20; NV=20; DEV=10; EV=10; }
 set -- $N
 for s in gretel:0:$1 prose:0:$2 openpii:0:$3 hold:0:$4; do
@@ -23,21 +25,23 @@ mkdir -p $D-holdgold
 $UV run python src/gold.py data/$L-hold.jsonl $D-hold-chunks $D-holdgold/gold.spacy PERSON,LOC,ORG $PER
 P=$D-prose-chunks
 if [ $L = de ]; then $UV run python src/gold.py data/de-prose.jsonl $P $D-prose-gold.spacy PERSON,LOC,ORG $PER; mkdir -p $D-prose-g; ln -sf ../$L-prose-gold.spacy $D-prose-g/; P=$D-prose-g; fi
-for v in synth prose; do
+for v in $V; do
   mkdir -p $D-$v-all $D-$v
-  for f in $D-gretel-chunks/*.spacy; do ln -sf ../$L-gretel-chunks/$(basename $f) $D-$v-all/a-$(basename $f); done
+  for f in $D-gretel-chunks/*.spacy; do [ -e "$f" ] || continue; ln -sf ../$L-gretel-chunks/$(basename $f) $D-$v-all/a-$(basename $f); done
   ln -sf ../$L-openpii-gold.spacy $D-$v-all/c-openpii-gold.spacy
 done
 for f in $P/*.spacy; do ln -sf ../$(basename $P)/$(basename $f) $D-prose-all/b-$(basename $f); done
-for v in synth prose; do $UV run python src/split.py $D-$v-all $D-$v/train.spacy $D-dev.spacy $DEV; done
-for v in synth prose; do
+for v in $V; do $UV run python src/split.py $D-$v-all $D-$v/train.spacy $D-dev.spacy $DEV; done
+for v in $V; do
   $UV run python -m spacy train configs/finetune.cfg --nlp.lang $FTL --paths.base $BASE --paths.train $D-$v --paths.dev $D-dev.spacy --training.max_steps $FT --training.eval_frequency $EV --output training/$L-$v -VV > train-$L-$v.log 2>&1 &
 done; wait
-for v in synth prose; do
+for v in $V; do
   $UV run python -m spacy train configs/novec.cfg --nlp.lang $L --paths.base $TOK --paths.train $D-$v --paths.dev $D-dev.spacy --training.max_steps $NV --training.eval_frequency $EV --output training/$L-$v-novec -VV > train-$L-$v-novec.log 2>&1 &
 done; wait
-for m in synth prose synth-novec prose-novec; do [ -d training/$L-$m/model-best ] || { echo "training $L-$m failed"; exit 1; }; done
-M="$BASE training/$L-synth/model-best training/$L-prose/model-best training/$L-synth-novec/model-best training/$L-prose-novec/model-best"
+M=$BASE
+for m in $V $(for v in $V; do echo $v-novec; done); do
+  [ -d training/$L-$m/model-best ] || { echo "training $L-$m failed"; exit 1; }; M="$M training/$L-$m/model-best"
+done
 $UV run python src/agree.py $M $D-hold-chunks > agree-$L-gliner.log 2>&1
 if grep -q '"gold": \[\[' data/$L-hold.jsonl; then $UV run python src/agree.py $M $D-holdgold > agree-$L-gold.log 2>&1; fi
 echo pipeline done
