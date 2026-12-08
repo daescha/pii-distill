@@ -51,7 +51,8 @@ if lang == "de":
     write("hold", rng.sample(list(bio(parquet("germeval14/germeval_14/test/*.parquet"))), hold), "germeval14")
 else:
     wiki = pq.read_table(glob.glob(f"{ds}/wiki-{lang}/*/*.parquet")[0], columns=["text"]).column("text").to_pylist()
-    paras = [p.strip() for t in rng.sample(wiki, n * 3) for p in t.split("\n\n")[:3] if 200 <= len(p.strip()) <= 1000]
+    lo = 100 if lang == "zh" else 200
+    paras = [p.strip() for t in rng.sample(wiki, n * 3) for p in t.split("\n\n")[:3] if lo <= len(p.strip()) <= 1000]
     conll = lang in TAGS
     picked = rng.sample(paras, n if conll else n + hold)
     write("prose", ({"lang": lang, "text": p, "gold": []} for p in picked[:n]), "wikipedia")
