@@ -4,11 +4,11 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "spacy==3.8.*",
-    "gliner>=0.2.30",
+    "gliner>=0.2.31",
     "datasets",
     "en-core-web-lg",
     "sentencepiece>=0.2.3",
-    "transformers>=5.22",
+    "transformers>=5.25",
     "protobuf>=7.36.2",
     "jieba==0.42.1",
 ]
