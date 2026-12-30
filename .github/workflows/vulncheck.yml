@@ -11,6 +11,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - run: uv export --upgrade --no-hashes --no-emit-project --format requirements-txt | grep -v '^en-core-web' > requirements-audit.txt
       - run: uvx pip-audit --no-deps --disable-pip -r requirements-audit.txt
